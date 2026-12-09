@@ -191,17 +191,19 @@ module tb_uart;                                         // Start of the UART tes
 
         begin                                                 // Start task body
 
-            wait (tx_busy == 1'b0);                           // Wait until transmitter is idle
+            wait (tx_busy == 1'b0);                           // Wait until the transmitter is ready
 
-            tx_data = data;                                   // Put the byte on the TX data interface
+            @(negedge clk);                                   // Drive away from the DUT's rising sampling edge
 
-            tx_start = 1'b1;                                  // Request the UART to start transmission
+            tx_data  = data;                                  // Present a stable byte before the next posedge
 
-            @(posedge clk);                                   // Wait one rising clock edge
+            tx_start = 1'b1;                                  // Request is HIGH for one complete clock cycle
 
-            tx_start = 1'b0;                                  // Remove the TX start request
+            @(negedge clk);                                   // DUT has sampled tx_start at the intervening posedge
 
-            @(posedge clk);                                   // Give the DUT one additional clock cycle
+            tx_start = 1'b0;                                  // Deassert away from the DUT sampling edge
+
+            @(posedge clk);                                   // Allow a subsequent clock before RX checking
 
         end                                                     // End task body
 
@@ -225,9 +227,11 @@ module tb_uart;                                         // Start of the UART tes
         // Reset sequence
         // ------------------------------------------------
 
-        repeat (5) @(posedge clk);                             // Hold reset for five clock cycles
+        repeat (5) @(posedge clk);                             // Hold reset across five rising clock edges
 
-        rst = 1'b0;                                             // Release reset
+        @(negedge clk);                                         // Deassert reset between active clock edges
+
+        rst = 1'b0;                                             // Stable before the next DUT posedge
 
 
         // ------------------------------------------------
