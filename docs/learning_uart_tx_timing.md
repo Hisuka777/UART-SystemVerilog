@@ -297,3 +297,42 @@ The original `tb/test_UART.sv` loopback regression was rerun on 20 November 2026
 ## Visual evidence update - 20 November 2026
 
 The updated [illustrated UART TX lab guide (PDF)](guides/UART_TX_Hands_On_Lab_Guide.pdf) includes Lab 04 with three real Questa captures (busy request rejected, 433-clock stop-to-ready measurement, next accepted byte) and Lab 05 with the 8/8 post-fix loopback result. The updated PDF and new screenshot files are delivered separately for addition from the local checkout; do not mark their binary upload complete until the Git commit includes them.
+
+
+## Learning note 03 — Race-free TX/RX loopback regression (awaiting rerun)
+
+### Problem in the original testbench
+
+The previous `send_byte` task drove `tx_start <= 0` as a **blocking assignment** immediately after `@(posedge clk)`. The RTL also samples `tx_start` at that same rising edge. Active-region execution order can vary, so the DUT might see either value. Reset was also released at a rising clock edge.
+
+### Testbench change
+
+```systemverilog
+wait (tx_busy == 1'b0);
+@(negedge clk);
+tx_data  = data;
+tx_start = 1'b1;
+@(negedge clk);
+tx_start = 1'b0;
+@(posedge clk);
+```
+
+The request is asserted at a falling edge, stays HIGH through the following rising edge (when the DUT captures it), then is deasserted at the next falling edge. Reset is also deasserted at a falling edge.
+
+### Questa script change
+
+`sim/run_questa.do` now calls `vsim -voptargs=+acc`, opens the Wave window, and adds TX, RX, synchronizer, FSM state and counter signals **before** `run -all`. This fixes the former sequence where the simulation was executed before the user attempted to add signals, producing `No objects found` messages.
+
+### Verification status
+
+The original (pre-cleanup) loopback produced **8/8 passes, 0 fails** in the author's 20 November 2026 run. The modified race-free testbench **has not yet been run**, so do not carry that passing result forward as evidence of the modified regression. The expected outcome is eight passing bytes with a usable Wave view, subject to verification in Questa.
+
+### To reproduce
+
+```tcl
+quit -sim
+cd {C:/Users/hp/Downloads/UART/UART-SystemVerilog}
+do sim/run_questa.do
+```
+
+Confirm the eight PASS messages, then inspect a frame in the waveform. After running, document observed results, warnings and screenshot before claiming this milestone completed.
